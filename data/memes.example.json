@@ -1,6 +1,6 @@
 [
   {
-    "id": "meme-1",
+    "id": 1,
     "image": "/cards/placeholder.svg",
     "label": "Тестовая карта"
   }

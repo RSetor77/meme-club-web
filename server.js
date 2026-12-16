@@ -323,10 +323,11 @@ io.on('connection', (socket) => {
     const player = room?.players.get(socket.id);
     if (!room || !player || room.phase !== 'submitting') return reply({ error: 'Сейчас нельзя разыграть карту.' });
     if (room.submissions.some((entry) => entry.playerId === socket.id)) return reply({ error: 'Вы уже выбрали карту.' });
-    const cardIndex = player.hand.indexOf(cardId);
+    const submittedCardId = Number(cardId);
+    const cardIndex = player.hand.indexOf(submittedCardId);
     if (cardIndex < 0) return reply({ error: 'Этой карты нет в вашей руке.' });
-    player.hand.splice(cardIndex, 1);
-    room.submissions.push({ id: `${socket.id}:${room.round}`, playerId: socket.id, cardId });
+    const [playedCardId] = player.hand.splice(cardIndex, 1);
+    room.submissions.push({ id: `${socket.id}:${room.round}`, playerId: socket.id, cardId: playedCardId });
     if (room.submissions.length === room.players.size) {
       room.submissions = shuffled(room.submissions);
       room.phase = 'voting';
