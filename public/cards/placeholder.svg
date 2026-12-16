@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d8ff63"/><stop offset="1" stop-color="#a98bff"/></linearGradient>
+    <pattern id="p" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.5" fill="#fff" opacity=".18"/></pattern>
+  </defs>
+  <rect width="480" height="360" fill="#24212b"/><rect width="480" height="360" fill="url(#p)"/>
+  <circle cx="240" cy="142" r="76" fill="url(#g)"/>
+  <path d="M205 137q12-20 24 0M251 137q12-20 24 0" fill="none" stroke="#24212b" stroke-width="9" stroke-linecap="round"/>
+  <path d="M211 170q29 27 58 0" fill="none" stroke="#24212b" stroke-width="9" stroke-linecap="round"/>
+  <text x="240" y="278" text-anchor="middle" fill="#f7f4ed" font-family="Arial,sans-serif" font-size="18" font-weight="700" letter-spacing="3">ТЕСТОВАЯ КАРТА</text>
+  <text x="240" y="307" text-anchor="middle" fill="#aaa4b5" font-family="Arial,sans-serif" font-size="12" letter-spacing="2">ЗАМЕНИТЕ ИЗОБРАЖЕНИЕМ</text>
+</svg>
