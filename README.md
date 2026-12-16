@@ -45,3 +45,15 @@ npm start
 ```
 
 Включение по умолчанию: `MEME_CLUB_VIP` не задан или имеет любое значение, кроме `0`.
+
+## AI Assistance
+
+This project was developed with assistance from OpenAI Codex.
+
+Codex contributed to:
+- Code implementation
+- Bug fixing
+- Project structure
+- Technical solutions
+
+All generated code was reviewed and tested by the project owner.
