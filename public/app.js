@@ -7,9 +7,68 @@ const toast = $('#toast');
 let mode = null;
 let state = null;
 let toastTimer;
+let avatarManifest = { default: 'anonymous', avatars: [] };
+let selectedAvatarId = localStorage.getItem('memeClub.avatar') || 'anonymous';
+
+const avatarManifestReady = fetch('/avatars/manifest.json')
+  .then((response) => response.ok ? response.json() : Promise.reject(new Error('Не удалось загрузить список аватаров.')))
+  .then((manifest) => {
+    avatarManifest = manifest;
+    if (!avatarManifest.avatars.some((avatar) => avatar.id === selectedAvatarId)) selectedAvatarId = avatarManifest.default;
+    renderAvatarPicker();
+  })
+  .catch(() => {
+    avatarManifest = { default: 'anonymous', avatars: [{ id: 'anonymous', name: 'Аноним', image: '/avatars/Avatar_Default_Anonymous.webp' }] };
+    renderAvatarPicker();
+  });
+
+function selectedAvatar() {
+  return avatarManifest.avatars.find((avatar) => avatar.id === selectedAvatarId)
+    || avatarManifest.avatars.find((avatar) => avatar.id === avatarManifest.default)
+    || avatarManifest.avatars[0];
+}
+
+function renderAvatarPicker() {
+  const avatar = selectedAvatar();
+  if (avatar) {
+    $('#selected-avatar').src = avatar.image;
+    $('#selected-avatar').alt = avatar.name;
+  }
+  const grid = $('#avatar-grid');
+  if (!grid) return;
+  grid.innerHTML = avatarManifest.avatars.map((option) => `<button class="avatar-option${option.id === selectedAvatarId ? ' selected' : ''}" type="button" data-avatar-id="${escapeHtml(option.id)}" aria-label="Выбрать аватар: ${escapeHtml(option.name)}" aria-pressed="${option.id === selectedAvatarId}"><img src="${escapeHtml(option.image)}" alt=""><span>${escapeHtml(option.name)}</span></button>`).join('');
+  grid.querySelectorAll('[data-avatar-id]').forEach((button) => button.addEventListener('click', () => {
+    selectedAvatarId = button.dataset.avatarId;
+    localStorage.setItem('memeClub.avatar', selectedAvatarId);
+    renderAvatarPicker();
+    $('#avatar-modal').classList.add('hidden');
+  }));
+}
+
+$('#avatar-picker-open').addEventListener('click', async () => {
+  await avatarManifestReady;
+  renderAvatarPicker();
+  $('#avatar-modal').classList.remove('hidden');
+});
+$('#avatar-modal-close').addEventListener('click', () => $('#avatar-modal').classList.add('hidden'));
+$('#avatar-modal').addEventListener('click', (event) => {
+  if (event.target.id === 'avatar-modal') $('#avatar-modal').classList.add('hidden');
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') $('#avatar-modal').classList.add('hidden');
+});
 
 function escapeHtml(value = '') {
   return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+}
+
+function avatarImage(avatar, className = 'avatar') {
+  if (!avatar?.image) return '';
+  return `<img class="${className}" src="${escapeHtml(avatar.image)}" alt="${escapeHtml(avatar.name || 'Аватар')}">`;
+}
+
+function playerAvatarMarkup(player, className = 'avatar', showStatus = false) {
+  return `<span class="avatar-wrap">${avatarImage(player.avatar, className)}${player.hasCrown ? '<span class="avatar-crown" aria-label="Чемпион прошлой игры">👑</span>' : ''}${showStatus && player.hasSubmitted ? '<span class="avatar-check" aria-label="Ответ отправлен">✓</span>' : ''}</span>`;
 }
 
 function flash(message) {
@@ -58,7 +117,8 @@ $('#room-code').addEventListener('input', (event) => { event.target.value = even
 $('#join-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   homeError.textContent = '';
-  const result = await request('room:join', { code: $('#room-code').value, name: $('#player-name').value });
+  await avatarManifestReady;
+  const result = await request('room:join', { code: $('#room-code').value, name: $('#player-name').value, avatarId: selectedAvatarId });
   if (result.error) { homeError.textContent = result.error; return; }
   $('#room-code-display').textContent = result.code;
   showGame('player');
@@ -82,7 +142,7 @@ function renderScoreboard() {
   const highest = players.length ? Math.max(...players.map((player) => player.tokens)) : -1;
   $('#score-list').innerHTML = players.length ? players.map((player, index) => {
     const canDeclare = state.phase === 'scoreboard' && player.tokens === highest;
-    return `<li class="score-row"><span class="score-rank">${index + 1}.</span><span class="score-name-wrap"><span class="score-name">${escapeHtml(player.name)}</span>${canDeclare ? `<button class="declare-winner" type="button" data-player-id="${escapeHtml(player.id)}">Объявить победителем</button>` : ''}</span><span class="score-value"><i class="token">●</i>${player.tokens}</span></li>`;
+    return `<li class="score-row"><span class="score-rank">${index + 1}.</span><span class="score-person">${playerAvatarMarkup(player, 'avatar-sm')}<span class="score-name-wrap"><span class="score-name">${escapeHtml(player.name)}</span>${canDeclare ? `<button class="declare-winner" type="button" data-player-id="${escapeHtml(player.id)}">Объявить победителем</button>` : ''}</span></span><span class="score-value"><i class="token">●</i>${player.tokens}</span></li>`;
   }).join('') : '<li class="empty-state">Пока никто не подключился</li>';
   const scoreList = $('#score-list');
   scoreList.querySelectorAll('.score-name-wrap').forEach((wrap) => {
@@ -100,6 +160,14 @@ function renderScoreboard() {
 
 function cardMarkup(entry, showVotes = false) {
   return `<article class="answer-card${entry.isWinner ? ' winner-answer' : ''}">${entry.isWinner ? '<span class="winner-badge">ПОБЕДИТЕЛЬ</span>' : ''}<span class="answer-number">${entry.number}</span><button class="zoom-target answer-image" type="button" data-image="${escapeHtml(entry.image)}" data-label="${escapeHtml(entry.label)}" aria-label="Увеличить изображение: ${escapeHtml(entry.label)}"><img src="${escapeHtml(entry.image)}" alt=""><span class="zoom-indicator" aria-hidden="true">⤢</span></button><div class="answer-caption">Ответ №${entry.number}</div><div class="answer-label">${escapeHtml(entry.label)}</div>${entry.authorName ? `<div class="answer-author">Автор: ${escapeHtml(entry.authorName)}</div>` : ''}${showVotes ? `<div class="answer-count">${entry.votes || 0} голосов</div>` : ''}</article>`;
+}
+
+function championScreenMarkup() {
+  const championName = state.championName || state.winnerName || sortedPlayers()[0]?.name || 'Игра завершена';
+  const champion = state.players.find((player) => player.id === state.championPlayerId)
+    || state.players.find((player) => player.name === championName);
+  const avatar = state.championAvatar || champion?.avatar;
+  return `<div class="champion-screen"><div class="champion-avatar">${avatarImage(avatar, 'avatar-champion')}<span class="champion-crown" aria-label="Корона чемпиона">👑</span></div><p class="eyebrow">ИГРА ЗАВЕРШЕНА</p><h1>Победитель!</h1><h2>${escapeHtml(championName)} — чемпион Meme Club!</h2><p class="stage-copy">${escapeHtml(state.message)}</p><button id="finish-game" class="button primary">Завершить</button></div>`;
 }
 
 let timerInterval = null;
@@ -133,7 +201,7 @@ function renderHost() {
   const content = $('#host-content');
   if (state.phase === 'lobby') {
     const url = `${location.protocol}//${location.host}`;
-    content.innerHTML = `<h1 class="stage-title">Подключайтесь к игре</h1><p class="stage-copy">Откройте на телефоне <b>${escapeHtml(url)}</b> и введите код комнаты.</p><div class="room-code-large">${escapeHtml(state.code)}</div><p class="eyebrow">ИГРОКИ В КОМНАТЕ</p><div class="player-chips">${state.players.map((p) => `<span class="player-chip">${escapeHtml(p.name)}${p.isVip ? ' · VIP' : ''}</span>`).join('') || '<span class="muted">Ждём участников…</span>'}</div><p class="stage-copy">Нужно минимум 3 игрока. Ведущий управляет общим экраном и в голосовании не участвует.</p><div class="button-row"><button id="start-game" class="button primary">Начать игру</button></div>`;
+    content.innerHTML = `<h1 class="stage-title">Подключайтесь к игре</h1><p class="stage-copy">Откройте на телефоне <b>${escapeHtml(url)}</b> и введите код комнаты.</p><div class="room-code-large">${escapeHtml(state.code)}</div><p class="eyebrow">ИГРОКИ В КОМНАТЕ</p><div class="player-chips">${state.players.map((p) => `<div class="lobby-player">${playerAvatarMarkup(p, 'avatar-lobby')}<span class="lobby-player-name">${escapeHtml(p.name)}</span>${p.isVip ? '<span class="lobby-vip">VIP</span>' : ''}</div>`).join('') || '<span class="muted">Ждём участников…</span>'}</div><p class="stage-copy">Нужно минимум 3 игрока. Ведущий управляет общим экраном и в голосовании не участвует.</p><div class="button-row"><button id="start-game" class="button primary">Начать игру</button></div>`;
     $('#phase-label').textContent = 'ЛОББИ';
     $('#start-game')?.addEventListener('click', async () => { const result = await request('game:start'); if (result.error) flash(result.error); });
     return;
@@ -141,7 +209,8 @@ function renderHost() {
   $('#phase-label').textContent = ({ submitting: 'ВЫБОР КАРТ', voting: 'ГОЛОСОВАНИЕ', tiebreak: 'ПАРИТЕТ', results: 'ПОБЕДИТЕЛЬ РАУНДА', scoreboard: 'РЕЙТИНГ', finished: 'ФИНАЛ' })[state.phase] || 'ИГРА';
   const prompt = state.situation ? `<p class="eyebrow">СИТУАЦИЯ</p><h1 class="stage-title">${escapeHtml(state.situation.text)}</h1>` : '';
   if (state.phase === 'submitting') {
-    content.innerHTML = `${prompt}<p class="stage-copy">Игроки выбирают по одной карте на своих телефонах. Ответы появятся здесь, когда все отправят выбор.</p><div class="empty-state">Получено ответов: <b>${state.submittedCount} / ${state.players.length}</b></div>`;
+    const players = [...state.players].sort((a, b) => Number(a.hasSubmitted) - Number(b.hasSubmitted));
+    content.innerHTML = `${prompt}<p class="stage-copy">Игроки выбирают по одной карте на своих телефонах. Ответы появятся здесь, когда все отправят выбор.</p><div class="empty-state">Получено ответов: <b>${state.submittedCount} / ${state.players.length}</b></div><div class="submission-tracker">${players.map((player) => `<div class="submit-player${player.hasSubmitted ? ' submitted' : ''}">${playerAvatarMarkup(player, 'avatar-tracker', true)}<span>${escapeHtml(player.name)}</span></div>`).join('')}</div>`;
   } else if (state.phase === 'voting') {
     content.innerHTML = `${prompt}<p class="stage-copy">Выберите самый смешной ответ на телефоне. Номер под картой совпадает с кнопкой на устройстве игрока.</p><div class="answer-grid voting-grid">${state.submissions.map((entry) => cardMarkup(entry)).join('')}</div><div class="empty-state">Голосов: <b>${state.voteCount} / ${state.voterCount}</b></div>`;
   } else if (state.phase === 'tiebreak') {
@@ -158,17 +227,14 @@ function renderHost() {
     $('#score-message').textContent = state.gameOver ? state.message : '';
     $('#score-footer').innerHTML = `<button id="next-round" class="button primary">${state.gameOver ? 'Объявить чемпиона' : 'Следующий раунд'}</button>`;
     $('#next-round')?.addEventListener('click', async () => {
-      const event = state.gameOver ? 'room:finish' : 'game:next';
-      const result = await request(event);
+      const result = await request('game:next');
       if (result.error) flash(result.error);
     });
   } else if (state.phase === 'finished') {
-    const champion = state.championName || state.winnerName || sortedPlayers()[0]?.name || 'Игра завершена';
-    content.innerHTML = `<p class="eyebrow">ИГРА ЗАВЕРШЕНА</p><h1 class="stage-title">${escapeHtml(champion)} — чемпион Meme Club!</h1><p class="stage-copy">${escapeHtml(state.message)}</p><div class="button-row"><button id="finish-game" class="button primary">Завершить</button></div>`;
+    content.innerHTML = championScreenMarkup();
     $('#finish-game')?.addEventListener('click', async () => { const result = await request('room:finish'); if (result.error) flash(result.error); });
   } else {
-    const champion = state.championName || state.winnerName || sortedPlayers()[0]?.name || 'Игра завершена';
-    content.innerHTML = `<p class="eyebrow">ПОБЕДА</p><h1 class="stage-title">${escapeHtml(champion)} — чемпион Meme Club!</h1><p class="stage-copy">${escapeHtml(state.message)}</p><div class="button-row"><button id="finish-game" class="button primary">Завершить</button></div>`;
+    content.innerHTML = championScreenMarkup();
     $('#finish-game')?.addEventListener('click', async () => { const result = await request('room:finish'); if (result.error) flash(result.error); });
   }
 }
@@ -191,7 +257,7 @@ function renderVipControls() {
     buttons = '<button class="button primary" data-vip-action="game:scoreboard">Показать рейтинг</button>';
   } else if (state.phase === 'scoreboard') {
     if (state.gameOver) {
-      buttons = '<button class="button primary" data-vip-action="room:finish">Объявить чемпиона</button>';
+      buttons = '<button class="button primary" data-vip-action="game:next">Объявить чемпиона</button>';
     } else {
       buttons = '<button class="button primary" data-vip-action="game:next">Следующий раунд</button>';
     }

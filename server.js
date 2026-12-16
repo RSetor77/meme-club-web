@@ -11,9 +11,15 @@ const io = new Server(server);
 const PORT = Number(process.env.PORT) || 3000;
 const HAND_SIZE = 7;
 const WINNING_TOKENS = 10;
+// Set to false to disable player-side game controls until a settings screen exists.
+const VIP_ENABLED = process.env.MEME_CLUB_VIP !== '0';
 const memes = JSON.parse(fs.readFileSync(path.join(__dirname, 'data/memes.json'), 'utf8'));
 const situations = JSON.parse(fs.readFileSync(path.join(__dirname, 'data/situations.json'), 'utf8'));
+const avatarManifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'public/avatars/manifest.json'), 'utf8'));
+const avatarsById = new Map(avatarManifest.avatars.map((avatar) => [avatar.id, avatar]));
+const defaultAvatar = avatarsById.get(avatarManifest.default) || avatarManifest.avatars[0];
 const rooms = new Map();
+let lastChampionName = null;
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/cards', express.static(path.join(__dirname, 'public/cards')));
@@ -37,7 +43,15 @@ function makeCode() {
 }
 
 function safeRoom(room) {
-  const players = [...room.players.values()].map(({ id, name, tokens }) => ({ id, name, tokens }));
+  const players = [...room.players.values()].map((player) => ({
+    id: player.id,
+    name: player.name,
+    tokens: player.tokens,
+    avatar: player.avatar,
+    isVip: room.vipEnabled && room.vipPlayerId === player.id,
+    hasCrown: Boolean(lastChampionName && player.name === lastChampionName),
+    hasSubmitted: room.submissions.some((entry) => entry.playerId === player.id),
+  }));
   const publicSubmissions = room.submissions.map((entry, index) => ({
     number: index + 1,
     image: memes.find((card) => card.id === entry.cardId)?.image,
@@ -50,6 +64,8 @@ function safeRoom(room) {
   }));
   return {
     code: room.code,
+    vipEnabled: room.vipEnabled,
+    vipPlayerId: room.vipEnabled ? room.vipPlayerId : null,
     phase: room.phase,
     players,
     round: room.round,
@@ -62,6 +78,8 @@ function safeRoom(room) {
     tieBreakerId: room.tieBreakerId || null,
     winnerName: room.winnerName || null,
     championName: room.championName || null,
+    championPlayerId: room.championPlayerId || null,
+    championAvatar: room.championPlayerId ? room.players.get(room.championPlayerId)?.avatar || null : null,
     gameOver: [...room.players.values()].some((player) => player.tokens >= WINNING_TOKENS),
     phaseDeadline: room.phaseDeadline || null,
     winningTokens: WINNING_TOKENS,
@@ -76,6 +94,7 @@ function emitRoom(room) {
     io.to(player.id).emit('room:state', {
       ...publicState,
       isHost: player.id === room.hostId,
+      isVip: room.vipEnabled && room.vipPlayerId === player.id,
       hand: player.hand.map((id) => memes.find((card) => card.id === id)).filter(Boolean),
       ownSubmissionId: room.submissions.find((entry) => entry.playerId === player.id)?.id || null,
       ownSubmissionNumber: room.submissions.findIndex((entry) => entry.playerId === player.id) + 1,
@@ -85,6 +104,18 @@ function emitRoom(room) {
     });
   }
   if (room.hostId && !room.players.has(room.hostId)) io.to(room.hostId).emit('room:state', { ...publicState, isHost: true });
+}
+
+function canControl(room, socketId) {
+  return socketId === room.hostId || (room.vipEnabled && socketId === room.vipPlayerId);
+}
+
+function promoteVip(room) {
+  if (!room.vipEnabled) {
+    room.vipPlayerId = null;
+    return;
+  }
+  room.vipPlayerId = [...room.players.values()].find((player) => player.connected !== false)?.id || null;
 }
 
 function drawCard(room) {
@@ -116,7 +147,7 @@ function enterScoreboard(room) {
   room.message = champion ? `Игра завершена! Победитель — ${champion.name}.` : 'Рейтинг после раунда';
   schedulePhaseTimer(room, 'scoreboard', 15, () => {
     const finalChampion = [...room.players.values()].find((player) => player.tokens >= WINNING_TOKENS);
-    if (finalChampion) finishGame(room, finalChampion.name, `${finalChampion.name} побеждает, набрав ${WINNING_TOKENS} жетонов!`);
+    if (finalChampion) finishGame(room, finalChampion.name, `${finalChampion.name} побеждает, набрав ${WINNING_TOKENS} жетонов!`, finalChampion.id);
     else {
       startRound(room);
       emitRoom(room);
@@ -125,10 +156,12 @@ function enterScoreboard(room) {
   emitRoom(room);
 }
 
-function finishGame(room, championName, message) {
+function finishGame(room, championName, message, championPlayerId = null) {
   clearPhaseTimer(room);
   room.phase = 'finished';
   room.championName = championName;
+  room.championPlayerId = championPlayerId || [...room.players.values()].find((player) => player.name === championName)?.id || null;
+  lastChampionName = championName;
   room.message = message;
   emitRoom(room);
 }
@@ -195,10 +228,11 @@ io.on('connection', (socket) => {
     const code = makeCode();
     const room = {
       code, hostId: socket.id, players: new Map(),
+      vipEnabled: VIP_ENABLED, vipPlayerId: null,
       phase: 'lobby', round: 0, deck: shuffled(memes.map((card) => card.id)),
       situationDeck: shuffled(situations.map((card) => card.id)), currentSituation: null,
       submissions: [], votes: [], votingPlayers: [], tiedSubmissionIds: [], tieBreakerId: null,
-      winnerName: null, winnerSubmissionId: null, championName: null,
+      winnerName: null, winnerSubmissionId: null, championName: null, championPlayerId: null,
       transitionTimer: null, phaseDeadline: null, message: 'Ждём игроков. Подключайтесь по коду комнаты.',
     };
     rooms.set(code, room);
@@ -207,15 +241,16 @@ io.on('connection', (socket) => {
     emitRoom(room);
   });
 
-  socket.on('room:join', ({ code, name }, reply = () => {}) => {
+  socket.on('room:join', ({ code, name, avatarId }, reply = () => {}) => {
     code = String(code || '').trim().toUpperCase();
     const room = rooms.get(code);
     if (!room) return reply({ error: 'Комната не найдена.' });
     if (room.phase !== 'lobby') return reply({ error: 'Игра уже началась.' });
     if (typeof name !== 'string' || !name.trim()) return reply({ error: 'Введите имя.' });
     if (room.players.size >= 12) return reply({ error: 'В комнате максимум 12 игроков.' });
-    const player = { id: socket.id, name: name.trim().slice(0, 20), tokens: 0, hand: [] };
+    const player = { id: socket.id, name: name.trim().slice(0, 20), tokens: 0, hand: [], connected: true, avatar: avatarsById.get(avatarId) || defaultAvatar };
     room.players.set(socket.id, player);
+    if (room.vipEnabled && !room.vipPlayerId) room.vipPlayerId = player.id;
     socket.data.roomCode = code;
     reply({ code });
     room.message = `${player.name} присоединился к игре.`;
@@ -224,7 +259,7 @@ io.on('connection', (socket) => {
 
   socket.on('game:start', (_payload, reply = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || socket.id !== room.hostId) return reply({ error: 'Только ведущий может начать игру.' });
+    if (!room || !canControl(room, socket.id)) return reply({ error: 'Начать игру может ведущий или VIP-игрок.' });
     if (room.players.size < 3) return reply({ error: 'Нужно минимум 3 игрока, чтобы играть и разрешать паритеты.' });
     for (const player of room.players.values()) {
       while (player.hand.length < HAND_SIZE) player.hand.push(drawCard(room));
@@ -283,36 +318,35 @@ io.on('connection', (socket) => {
 
   socket.on('game:scoreboard', (_payload, reply = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || socket.id !== room.hostId || room.phase !== 'results') return reply({ error: 'Сейчас нельзя показать рейтинг.' });
+    if (!room || !canControl(room, socket.id) || room.phase !== 'results') return reply({ error: 'Сейчас нельзя показать рейтинг.' });
     enterScoreboard(room);
     reply({ ok: true });
   });
 
   socket.on('game:declare-winner', ({ playerId }, reply = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || socket.id !== room.hostId || room.phase !== 'scoreboard') return reply({ error: 'Победителя можно объявить только на экране рейтинга.' });
+    if (!room || !canControl(room, socket.id) || room.phase !== 'scoreboard') return reply({ error: 'Победителя можно объявить только на экране рейтинга.' });
     const player = room.players.get(playerId);
     const highest = Math.max(...[...room.players.values()].map((entry) => entry.tokens));
     if (!player || player.tokens !== highest) return reply({ error: 'Выбрать можно только игрока с наибольшим числом жетонов.' });
-    finishGame(room, player.name, `${player.name} объявлен победителем ведущим.`);
+    finishGame(room, player.name, `${player.name} объявлен победителем ведущим.`, player.id);
     reply({ ok: true });
   });
 
   socket.on('game:next', (_payload, reply = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
-    if (!room || socket.id !== room.hostId || room.phase !== 'scoreboard') return reply({ error: 'Нельзя перейти к следующему раунду.' });
+    if (!room || !canControl(room, socket.id) || room.phase !== 'scoreboard') return reply({ error: 'Нельзя перейти к следующему раунду.' });
     clearPhaseTimer(room);
     const champion = [...room.players.values()].find((player) => player.tokens >= WINNING_TOKENS);
-    if (champion) finishGame(room, champion.name, `${champion.name} побеждает, набрав ${WINNING_TOKENS} жетонов!`);
+    if (champion) finishGame(room, champion.name, `${champion.name} побеждает, набрав ${WINNING_TOKENS} жетонов!`, champion.id);
     else { startRound(room); emitRoom(room); }
     reply({ ok: true });
   });
 
   socket.on('room:finish', (_payload, reply = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
-    const reachedWinningScore = room && [...room.players.values()].some((player) => player.tokens >= WINNING_TOKENS);
-    const canFinish = room && (room.phase === 'finished' || (room.phase === 'scoreboard' && reachedWinningScore));
-    if (!canFinish || socket.id !== room.hostId) return reply({ error: 'Завершить игру можно на финальном экране.' });
+    const canFinish = room && room.phase === 'finished';
+    if (!canFinish || !canControl(room, socket.id)) return reply({ error: 'Завершить игру можно на финальном экране.' });
     clearPhaseTimer(room);
     for (const player of room.players.values()) io.to(player.id).emit('room:closed');
     io.to(room.hostId).emit('room:closed');
@@ -330,10 +364,11 @@ io.on('connection', (socket) => {
     if (room.phase === 'lobby') {
       room.players.delete(socket.id);
       if (!room.players.size) rooms.delete(room.code);
-      else if (room.hostId === socket.id) room.hostId = room.players.keys().next().value;
+      else promoteVip(room);
       emitRoom(room);
     } else if (room.players.has(socket.id)) {
       room.players.get(socket.id).connected = false;
+      if (room.vipPlayerId === socket.id) promoteVip(room);
       room.message = 'Игрок отключился. Можно переподключиться, обновив страницу.';
       emitRoom(room);
     }

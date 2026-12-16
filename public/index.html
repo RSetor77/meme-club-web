@@ -19,12 +19,21 @@
         <div class="divider"><span>или</span></div>
         <form id="join-form" class="join-form">
           <label>Код комнаты<input id="room-code" autocomplete="off" maxlength="4" placeholder="ABCD" required></label>
-          <label>Твоё имя<input id="player-name" autocomplete="nickname" maxlength="20" placeholder="Например, Лена" required></label>
+          <label>Твоё имя<div class="name-avatar-field"><button id="avatar-picker-open" class="avatar-picker-trigger" type="button" aria-label="Выбрать аватар"><img id="selected-avatar" src="/avatars/Avatar_Default_Anonymous.webp" alt="Выбранный аватар"><span aria-hidden="true">✎</span></button><input id="player-name" autocomplete="nickname" maxlength="20" placeholder="Например, Лена" required></div></label>
           <button class="button secondary" type="submit">Войти в игру</button>
         </form>
       </div>
       <p id="home-error" class="error" role="alert"></p>
     </section>
+
+    <div id="avatar-modal" class="avatar-modal hidden" role="dialog" aria-modal="true" aria-labelledby="avatar-modal-title">
+      <section class="avatar-modal-panel panel">
+        <button id="avatar-modal-close" class="avatar-modal-close" type="button" aria-label="Закрыть">×</button>
+        <p class="eyebrow">ТВОЙ ОБРАЗ</p>
+        <h2 id="avatar-modal-title">Выбери аватар</h2>
+        <div id="avatar-grid" class="avatar-grid"></div>
+      </section>
+    </div>
 
     <section id="game" class="game hidden">
       <header id="topbar" class="topbar">
