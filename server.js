@@ -15,7 +15,31 @@ const WINNING_TOKENS = 10;
 const VIP_ENABLED = process.env.MEME_CLUB_VIP !== '0';
 const memes = JSON.parse(fs.readFileSync(path.join(__dirname, 'data/memes.json'), 'utf8'));
 const situations = JSON.parse(fs.readFileSync(path.join(__dirname, 'data/situations.json'), 'utf8'));
-const avatarManifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'public/avatars/manifest.json'), 'utf8'));
+const avatarManifestPath = path.join(__dirname, 'public/avatars/manifest.json');
+const avatarManifestExamplePath = path.join(__dirname, 'public/avatars/manifest.example.json');
+
+function loadAvatarManifest() {
+  for (const manifestPath of [avatarManifestPath, avatarManifestExamplePath]) {
+    if (!fs.existsSync(manifestPath)) continue;
+    try {
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      if (!Array.isArray(manifest.avatars) || manifest.avatars.length === 0) continue;
+      manifest.secretAvatars = Array.isArray(manifest.secretAvatars) ? manifest.secretAvatars : [];
+      if (!manifest.avatars.some((avatar) => avatar.id === manifest.default)) manifest.default = manifest.avatars[0].id;
+      if (manifestPath === avatarManifestExamplePath) console.warn('Аватары: manifest.json не найден или пуст, используется manifest.example.json.');
+      return manifest;
+    } catch (error) {
+      console.warn(`Не удалось прочитать ${path.basename(manifestPath)}: ${error.message}`);
+    }
+  }
+  return {
+    default: 'placeholder',
+    avatars: [{ id: 'placeholder', name: 'Аноним', image: '/avatars/placeholder.svg' }],
+    secretAvatars: [],
+  };
+}
+
+const avatarManifest = loadAvatarManifest();
 const avatarsById = new Map(avatarManifest.avatars.map((avatar) => [avatar.id, avatar]));
 const secretAvatarsById = new Map((avatarManifest.secretAvatars || []).map((avatar) => [avatar.id, avatar]));
 const allAvatarsById = new Map([...avatarsById, ...secretAvatarsById]);
@@ -28,6 +52,9 @@ function normalizeNickname(name) {
   return String(name || '').trim().toLocaleLowerCase('ru');
 }
 
+app.get('/avatars/manifest.json', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json(avatarManifest);
+});
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/cards', express.static(path.join(__dirname, 'public/cards')));
 

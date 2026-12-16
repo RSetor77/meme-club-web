@@ -1,5 +1,11 @@
 {
-  "default": "anonymous",
-  "avatars": [ ],
+  "default": "placeholder",
+  "avatars": [
+    {
+      "id": "placeholder",
+      "name": "Аноним",
+      "image": "/avatars/placeholder.svg"
+    }
+  ],
   "secretAvatars": []
 }

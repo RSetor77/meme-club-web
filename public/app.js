@@ -21,7 +21,8 @@ const avatarManifestReady = fetch('/avatars/manifest.json')
     renderAvatarPicker();
   })
   .catch(() => {
-    avatarManifest = { default: 'anonymous', avatars: [{ id: 'anonymous', name: 'Аноним', image: '/avatars/Avatar_Default_Anonymous.webp' }], secretAvatars: [] };
+    avatarManifest = { default: 'placeholder', avatars: [{ id: 'placeholder', name: 'Аноним', image: '/avatars/placeholder.svg' }], secretAvatars: [] };
+    selectedAvatarId = 'placeholder';
     renderAvatarPicker();
   });
 
