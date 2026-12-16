@@ -19,7 +19,7 @@
         <div class="divider"><span>или</span></div>
         <form id="join-form" class="join-form">
           <label>Код комнаты<input id="room-code" autocomplete="off" maxlength="4" placeholder="ABCD" required></label>
-          <label>Твоё имя<div class="name-avatar-field"><button id="avatar-picker-open" class="avatar-picker-trigger" type="button" aria-label="Выбрать аватар"><img id="selected-avatar" src="/avatars/Avatar_Default_Anonymous.webp" alt="Выбранный аватар"><span aria-hidden="true">✎</span></button><input id="player-name" autocomplete="nickname" maxlength="20" placeholder="Например, Лена" required></div></label>
+          <div class="name-field-group"><label for="player-name">Твоё имя</label><div class="name-avatar-field"><button id="avatar-picker-open" class="avatar-picker-trigger" type="button" aria-label="Выбрать аватар"><img id="selected-avatar" src="/avatars/Avatar_Default_Anonymous.webp" alt="Выбранный аватар"><span aria-hidden="true">✎</span></button><input id="player-name" autocomplete="nickname" maxlength="20" placeholder="Например, Лена" required></div><span id="secret-avatar-hint" class="secret-avatar-hint hidden" aria-live="polite">Для этого ника выбран секретный аватар</span></div>
           <button class="button secondary" type="submit">Войти в игру</button>
         </form>
       </div>

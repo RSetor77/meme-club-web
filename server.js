@@ -17,9 +17,16 @@ const memes = JSON.parse(fs.readFileSync(path.join(__dirname, 'data/memes.json')
 const situations = JSON.parse(fs.readFileSync(path.join(__dirname, 'data/situations.json'), 'utf8'));
 const avatarManifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'public/avatars/manifest.json'), 'utf8'));
 const avatarsById = new Map(avatarManifest.avatars.map((avatar) => [avatar.id, avatar]));
+const secretAvatarsById = new Map((avatarManifest.secretAvatars || []).map((avatar) => [avatar.id, avatar]));
+const allAvatarsById = new Map([...avatarsById, ...secretAvatarsById]);
+const secretAvatarsByNickname = new Map((avatarManifest.secretAvatars || []).map(({ nickname, ...avatar }) => [normalizeNickname(nickname), avatar]));
 const defaultAvatar = avatarsById.get(avatarManifest.default) || avatarManifest.avatars[0];
 const rooms = new Map();
 let lastChampionName = null;
+
+function normalizeNickname(name) {
+  return String(name || '').trim().toLocaleLowerCase('ru');
+}
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/cards', express.static(path.join(__dirname, 'public/cards')));
@@ -248,7 +255,10 @@ io.on('connection', (socket) => {
     if (room.phase !== 'lobby') return reply({ error: 'Игра уже началась.' });
     if (typeof name !== 'string' || !name.trim()) return reply({ error: 'Введите имя.' });
     if (room.players.size >= 12) return reply({ error: 'В комнате максимум 12 игроков.' });
-    const player = { id: socket.id, name: name.trim().slice(0, 20), tokens: 0, hand: [], connected: true, avatar: avatarsById.get(avatarId) || defaultAvatar };
+    const playerName = name.trim().slice(0, 20);
+    const secretAvatar = secretAvatarsByNickname.get(normalizeNickname(playerName));
+    const chosenAvatar = allAvatarsById.get(avatarId);
+    const player = { id: socket.id, name: playerName, tokens: 0, hand: [], connected: true, avatar: chosenAvatar || secretAvatar || defaultAvatar };
     room.players.set(socket.id, player);
     if (room.vipEnabled && !room.vipPlayerId) room.vipPlayerId = player.id;
     socket.data.roomCode = code;
@@ -311,7 +321,6 @@ io.on('connection', (socket) => {
     if (!room || room.phase !== 'tiebreak' || room.tieBreakerId !== socket.id) return reply({ error: 'Вы не выбраны для разрешения паритета.' });
     const submission = room.submissions[Number(number) - 1];
     if (!submission || !room.tiedSubmissionIds.includes(submission.id)) return reply({ error: 'Выберите один из лидирующих ответов.' });
-    if (submission.playerId === socket.id) return reply({ error: 'Нельзя выбрать собственный ответ.' });
     award(room, submission);
     reply({ ok: true });
   });

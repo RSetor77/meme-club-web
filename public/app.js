@@ -9,31 +9,63 @@ let state = null;
 let toastTimer;
 let avatarManifest = { default: 'anonymous', avatars: [] };
 let selectedAvatarId = localStorage.getItem('memeClub.avatar') || 'anonymous';
+let secretAvatarHintTimer = null;
+$('#player-name').value = localStorage.getItem('memeClub.nickname') || '';
 
 const avatarManifestReady = fetch('/avatars/manifest.json')
   .then((response) => response.ok ? response.json() : Promise.reject(new Error('Не удалось загрузить список аватаров.')))
   .then((manifest) => {
     avatarManifest = manifest;
-    if (!avatarManifest.avatars.some((avatar) => avatar.id === selectedAvatarId)) selectedAvatarId = avatarManifest.default;
+    const allAvatars = [...avatarManifest.avatars, ...(avatarManifest.secretAvatars || [])];
+    if (!allAvatars.some((avatar) => avatar.id === selectedAvatarId)) selectedAvatarId = avatarManifest.default;
     renderAvatarPicker();
   })
   .catch(() => {
-    avatarManifest = { default: 'anonymous', avatars: [{ id: 'anonymous', name: 'Аноним', image: '/avatars/Avatar_Default_Anonymous.webp' }] };
+    avatarManifest = { default: 'anonymous', avatars: [{ id: 'anonymous', name: 'Аноним', image: '/avatars/Avatar_Default_Anonymous.webp' }], secretAvatars: [] };
     renderAvatarPicker();
   });
 
 function selectedAvatar() {
-  return avatarManifest.avatars.find((avatar) => avatar.id === selectedAvatarId)
+  return [...avatarManifest.avatars, ...(avatarManifest.secretAvatars || [])].find((avatar) => avatar.id === selectedAvatarId)
     || avatarManifest.avatars.find((avatar) => avatar.id === avatarManifest.default)
     || avatarManifest.avatars[0];
 }
 
-function renderAvatarPicker() {
+function secretAvatarForName(name) {
+  const normalizedName = String(name || '').trim().toLocaleLowerCase('ru');
+  return (avatarManifest.secretAvatars || []).find((avatar) => avatar.nickname.toLocaleLowerCase('ru') === normalizedName) || null;
+}
+
+function updateSelectedAvatarPreview() {
   const avatar = selectedAvatar();
   if (avatar) {
     $('#selected-avatar').src = avatar.image;
     $('#selected-avatar').alt = avatar.name;
   }
+}
+
+function showSecretAvatarHint() {
+  const hint = $('#secret-avatar-hint');
+  hint.textContent = 'Для этого никнейма установлен секретный аватар';
+  hint.classList.remove('hidden');
+  clearTimeout(secretAvatarHintTimer);
+  secretAvatarHintTimer = setTimeout(() => hint.classList.add('hidden'), 2600);
+}
+
+function handleNicknameInput() {
+  const name = $('#player-name').value;
+  localStorage.setItem('memeClub.nickname', name);
+  const secretAvatar = secretAvatarForName(name);
+  if (secretAvatar && selectedAvatarId !== secretAvatar.id) {
+    selectedAvatarId = secretAvatar.id;
+    localStorage.setItem('memeClub.avatar', selectedAvatarId);
+    showSecretAvatarHint();
+  }
+  updateSelectedAvatarPreview();
+}
+
+function renderAvatarPicker() {
+  updateSelectedAvatarPreview();
   const grid = $('#avatar-grid');
   if (!grid) return;
   grid.innerHTML = avatarManifest.avatars.map((option) => `<button class="avatar-option${option.id === selectedAvatarId ? ' selected' : ''}" type="button" data-avatar-id="${escapeHtml(option.id)}" aria-label="Выбрать аватар: ${escapeHtml(option.name)}" aria-pressed="${option.id === selectedAvatarId}"><img src="${escapeHtml(option.image)}" alt=""><span>${escapeHtml(option.name)}</span></button>`).join('');
@@ -44,6 +76,8 @@ function renderAvatarPicker() {
     $('#avatar-modal').classList.add('hidden');
   }));
 }
+
+$('#player-name').addEventListener('input', handleNicknameInput);
 
 $('#avatar-picker-open').addEventListener('click', async () => {
   await avatarManifestReady;
@@ -99,7 +133,7 @@ function returnToWelcome() {
   game.classList.add('hidden');
   $('#topbar').classList.remove('hidden');
   $('#room-badge').classList.add('hidden');
-  $('#join-form').reset();
+  $('#room-code').value = '';
   homeError.textContent = '';
 }
 
@@ -295,8 +329,8 @@ function renderPlayer() {
     content.innerHTML = `${playerHeader()}${situation}<p class="stage-copy">Выбери самый смешной ответ другого игрока.</p><div class="vote-grid">${choices}</div>${state.hasVoted ? '<p class="phone-note">Голос принят. Ждём остальных игроков.</p>' : ''}`;
     content.querySelectorAll('[data-number]:not(:disabled)').forEach((button) => button.addEventListener('click', async () => { const result = await request('game:vote', { number: Number(button.dataset.number) }); if (result.error) flash(result.error); }));
   } else if (state.phase === 'tiebreak') {
-    const choices = state.submissions.filter((entry) => state.tiedNumbers.includes(entry.number) && (!state.canBreakTie || entry.number !== state.ownSubmissionNumber));
-    content.innerHTML = `${playerHeader()}${situation}${state.canBreakTie ? `<p class="eyebrow">ТЕБЕ ВЫПАЛ ЖРЕБИЙ</p><h2 class="stage-title">Выбери победителя</h2><p class="stage-copy">Нажми номер одного из лидирующих ответов. Свой ответ выбрать нельзя.</p><div class="vote-grid">${choices.map((entry) => `<button class="vote-button" data-number="${entry.number}">Ответ ${entry.number}</button>`).join('')}</div>` : '<div class="empty-state">Голоса разделились поровну. Выбранный игрок сейчас решит, кто получит жетон.</div>'}`;
+    const choices = state.submissions.filter((entry) => state.tiedNumbers.includes(entry.number));
+    content.innerHTML = `${playerHeader()}${situation}${state.canBreakTie ? `<p class="eyebrow">ТЕБЕ ВЫПАЛ ЖРЕБИЙ</p><h2 class="stage-title">Выбери победителя</h2><p class="stage-copy">Нажми номер одного из лидирующих ответов. Можно выбрать и свой ответ, если он в паритете.</p><div class="vote-grid">${choices.map((entry) => `<button class="vote-button" data-number="${entry.number}">Ответ ${entry.number}</button>`).join('')}</div>` : '<div class="empty-state">Голоса разделились поровну. Выбранный игрок сейчас решит, кто получит жетон.</div>'}`;
     content.querySelectorAll('[data-number]').forEach((button) => button.addEventListener('click', async () => { const result = await request('game:tiebreak', { number: Number(button.dataset.number) }); if (result.error) flash(result.error); }));
   } else if (state.phase === 'results') {
     renderPlayerStandby();

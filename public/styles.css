@@ -16,6 +16,7 @@
 .vip-controls{display:grid;gap:10px;width:min(100%,520px);margin:28px auto 0;padding:20px;border:1px solid #d8ff6344;border-radius:18px;background:#d8ff6308}.vip-controls>.button,.vip-leaders .button{width:100%;text-align:center}.vip-leaders{display:grid;gap:8px;margin-top:8px}.vip-leaders .eyebrow{margin:8px 0 0}
 
 /* Player avatars */
+.name-field-group{display:grid;gap:6px}
 .name-avatar-field{display:flex;align-items:center;gap:12px}
 .name-avatar-field input{min-width:0;flex:1}
 .avatar-picker-trigger{position:relative;flex:0 0 76px;width:76px;height:76px;padding:0;border:2px solid #ffffff20;border-radius:50%;background:#15141a;overflow:visible}
@@ -55,5 +56,6 @@
 .champion-screen h2{margin:18px 0 8px;font-size:clamp(24px,3vw,38px)}
 .champion-screen .stage-copy{margin:0 0 18px}
 .champion-screen>.button{min-width:190px}
-@media(max-width:600px){.avatar-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.avatar-modal-panel{padding:24px 16px}.avatar-picker-trigger{flex-basis:64px;width:64px;height:64px}.avatar-lobby{width:64px}.lobby-player{min-width:88px;padding:8px}.submission-tracker{gap:10px;overflow-x:auto;justify-content:flex-start}.submit-player{min-width:62px}.submit-player.submitted{transform:translateY(-54px)}.avatar-tracker{width:clamp(56px,16vw,84px)}.avatar-check{width:24px;height:24px;font-size:19px}.champion-screen{min-height:calc(100vh - 150px)}.champion-screen h1{font-size:clamp(50px,14vw,76px)}.score-person{gap:8px}.avatar-sm{width:38px}}
+.secret-avatar-hint{margin-left:88px;color:var(--lime);font-size:11px}
+@media(max-width:600px){.avatar-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.avatar-modal-panel{padding:24px 16px}.avatar-picker-trigger{flex-basis:64px;width:64px;height:64px}.secret-avatar-hint{margin-left:76px}.avatar-lobby{width:64px}.lobby-player{min-width:88px;padding:8px}.submission-tracker{gap:10px;overflow-x:auto;justify-content:flex-start}.submit-player{min-width:62px}.submit-player.submitted{transform:translateY(-54px)}.avatar-tracker{width:clamp(56px,16vw,84px)}.avatar-check{width:24px;height:24px;font-size:19px}.champion-screen{min-height:calc(100vh - 150px)}.champion-screen h1{font-size:clamp(50px,14vw,76px)}.score-person{gap:8px}.avatar-sm{width:38px}}
 
