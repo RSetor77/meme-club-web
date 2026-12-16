@@ -13,4 +13,5 @@
 @media(max-width:600px){.winner-featured .answer-image{height:clamp(230px,40vh,350px)}.losing-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.losing-grid .answer-image{height:clamp(125px,20vh,180px)}}
 .score-name-wrap .declare-winner{position:static;display:none;transform:none;visibility:hidden;opacity:0;pointer-events:none;margin-left:10px;box-shadow:0 6px 22px #0008}.score-name-wrap.show-declare .declare-winner{position:static;display:inline-flex;transform:none;visibility:visible;opacity:1;pointer-events:auto}
 .host-lobby .host-layout{grid-template-columns:minmax(0,1fr)}.host-lobby .score-panel{display:none}.host-lobby .main-panel{width:100%}
+.vip-controls{display:grid;gap:10px;width:min(100%,520px);margin:28px auto 0;padding:20px;border:1px solid #d8ff6344;border-radius:18px;background:#d8ff6308}.vip-controls>.button,.vip-leaders .button{width:100%;text-align:center}.vip-leaders{display:grid;gap:8px;margin-top:8px}.vip-leaders .eyebrow{margin:8px 0 0}
 

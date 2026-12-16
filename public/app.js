@@ -133,7 +133,7 @@ function renderHost() {
   const content = $('#host-content');
   if (state.phase === 'lobby') {
     const url = `${location.protocol}//${location.host}`;
-    content.innerHTML = `<h1 class="stage-title">Подключайтесь к игре</h1><p class="stage-copy">Откройте на телефоне <b>${escapeHtml(url)}</b> и введите код комнаты.</p><div class="room-code-large">${escapeHtml(state.code)}</div><p class="eyebrow">ИГРОКИ В КОМНАТЕ</p><div class="player-chips">${state.players.map((p) => `<span class="player-chip">${escapeHtml(p.name)}</span>`).join('') || '<span class="muted">Ждём участников…</span>'}</div><p class="stage-copy">Нужно минимум 3 игрока. Ведущий управляет общим экраном и в голосовании не участвует.</p><div class="button-row"><button id="start-game" class="button primary">Начать игру</button></div>`;
+    content.innerHTML = `<h1 class="stage-title">Подключайтесь к игре</h1><p class="stage-copy">Откройте на телефоне <b>${escapeHtml(url)}</b> и введите код комнаты.</p><div class="room-code-large">${escapeHtml(state.code)}</div><p class="eyebrow">ИГРОКИ В КОМНАТЕ</p><div class="player-chips">${state.players.map((p) => `<span class="player-chip">${escapeHtml(p.name)}${p.isVip ? ' · VIP' : ''}</span>`).join('') || '<span class="muted">Ждём участников…</span>'}</div><p class="stage-copy">Нужно минимум 3 игрока. Ведущий управляет общим экраном и в голосовании не участвует.</p><div class="button-row"><button id="start-game" class="button primary">Начать игру</button></div>`;
     $('#phase-label').textContent = 'ЛОББИ';
     $('#start-game')?.addEventListener('click', async () => { const result = await request('game:start'); if (result.error) flash(result.error); });
     return;
@@ -181,6 +181,38 @@ function renderPlayerStandby() {
   $('#player-content').innerHTML = '<div class="standby-screen"><span class="brand-mark">MC</span><h1>Meme Club</h1></div>';
 }
 
+function renderVipControls() {
+  if (!state?.isVip || !state.vipEnabled) return;
+  const content = $('#player-content');
+  let buttons = '';
+  if (state.phase === 'lobby') {
+    buttons = '<button class="button primary" data-vip-action="game:start">Начать игру</button>';
+  } else if (state.phase === 'results') {
+    buttons = '<button class="button primary" data-vip-action="game:scoreboard">Показать рейтинг</button>';
+  } else if (state.phase === 'scoreboard') {
+    if (state.gameOver) {
+      buttons = '<button class="button primary" data-vip-action="room:finish">Объявить чемпиона</button>';
+    } else {
+      buttons = '<button class="button primary" data-vip-action="game:next">Следующий раунд</button>';
+    }
+    const highest = Math.max(...state.players.map((player) => player.tokens));
+    const leaders = state.players.filter((player) => player.tokens === highest);
+    if (leaders.length) buttons += `<div class="vip-leaders"><p class="eyebrow">ОБЪЯВИТЬ ПОБЕДИТЕЛЕМ</p>${leaders.map((player) => `<button class="button secondary" data-vip-winner="${escapeHtml(player.id)}">${escapeHtml(player.name)} · ${player.tokens}</button>`).join('')}</div>`;
+  } else if (state.phase === 'finished') {
+    buttons = '<button class="button primary" data-vip-action="room:finish">Завершить</button>';
+  }
+  if (!buttons) return;
+  content.insertAdjacentHTML('beforeend', `<div class="vip-controls"><p class="eyebrow">УПРАВЛЕНИЕ VIP</p>${buttons}</div>`);
+  content.querySelectorAll('[data-vip-action]').forEach((button) => button.addEventListener('click', async () => {
+    const result = await request(button.dataset.vipAction);
+    if (result.error) flash(result.error);
+  }));
+  content.querySelectorAll('[data-vip-winner]').forEach((button) => button.addEventListener('click', async () => {
+    const result = await request('game:declare-winner', { playerId: button.dataset.vipWinner });
+    if (result.error) flash(result.error);
+  }));
+}
+
 function renderPlayer() {
   $('#room-badge').classList.add('hidden');
   const content = $('#player-content');
@@ -202,11 +234,15 @@ function renderPlayer() {
     content.querySelectorAll('[data-number]').forEach((button) => button.addEventListener('click', async () => { const result = await request('game:tiebreak', { number: Number(button.dataset.number) }); if (result.error) flash(result.error); }));
   } else if (state.phase === 'results') {
     renderPlayerStandby();
+    renderVipControls();
   } else if (state.phase === 'scoreboard') {
     renderPlayerStandby();
+    renderVipControls();
   } else {
     renderPlayerStandby();
+    renderVipControls();
   }
+  if (state.phase === 'lobby') renderVipControls();
 }
 
 const imageModal = $('#image-modal');
