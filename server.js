@@ -13,8 +13,20 @@ const HAND_SIZE = 7;
 const WINNING_TOKENS = 10;
 // Set to false to disable player-side game controls until a settings screen exists.
 const VIP_ENABLED = process.env.MEME_CLUB_VIP !== '0';
-const memes = JSON.parse(fs.readFileSync(path.join(__dirname, 'data/memes.json'), 'utf8'));
-const situations = JSON.parse(fs.readFileSync(path.join(__dirname, 'data/situations.json'), 'utf8'));
+
+function loadDataFile(fileName) {
+  const dataDirectory = path.join(__dirname, 'data');
+  const mainPath = path.join(dataDirectory, `${fileName}.json`);
+  const examplePath = path.join(dataDirectory, `${fileName}.example.json`);
+  const sourcePath = fs.existsSync(mainPath) ? mainPath : examplePath;
+  if (sourcePath === examplePath) {
+    console.warn(`Файл data/${fileName}.json не найден. Используется data/${fileName}.example.json.`);
+  }
+  return JSON.parse(fs.readFileSync(sourcePath, 'utf8'));
+}
+
+const memes = loadDataFile('memes');
+const situations = loadDataFile('situations');
 const avatarManifestPath = path.join(__dirname, 'public/avatars/manifest.json');
 const avatarManifestExamplePath = path.join(__dirname, 'public/avatars/manifest.example.json');
 

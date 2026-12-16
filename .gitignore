@@ -5,3 +5,10 @@ public/avatars/manifest.json
 public/avatars/*.png
 public/avatars/*.webp
 !public/avatars/manifest.example.json
+data/memes.json
+data/situations.json
+public/cards/*.jpg
+public/cards/*.jpeg
+public/cards/*.png
+public/cards/*.webp
+public/cards/*.gif
