@@ -1,0 +1,13 @@
+{
+  "name": "meme-club",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Jackbox-style browser prototype for Meme Club",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "socket.io": "^4.8.1"
+  }
+}

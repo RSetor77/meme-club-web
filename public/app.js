@@ -1,0 +1,231 @@
+const socket = io();
+const $ = (selector) => document.querySelector(selector);
+const welcome = $('#welcome');
+const game = $('#game');
+const homeError = $('#home-error');
+const toast = $('#toast');
+let mode = null;
+let state = null;
+let toastTimer;
+
+function escapeHtml(value = '') {
+  return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+}
+
+function flash(message) {
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+}
+
+function request(event, payload = {}) {
+  return new Promise((resolve) => socket.emit(event, payload, resolve));
+}
+
+function showGame(nextMode) {
+  mode = nextMode;
+  welcome.classList.add('hidden');
+  game.classList.remove('hidden');
+  $('#room-badge').classList.remove('hidden');
+  $('#host-view').classList.toggle('hidden', mode !== 'host');
+  $('#player-view').classList.toggle('hidden', mode !== 'player');
+}
+
+function returnToWelcome() {
+  state = null;
+  mode = null;
+  document.body.classList.remove('host-active');
+  welcome.classList.remove('hidden');
+  game.classList.add('hidden');
+  $('#topbar').classList.remove('hidden');
+  $('#room-badge').classList.add('hidden');
+  $('#join-form').reset();
+  homeError.textContent = '';
+}
+
+socket.on('room:closed', returnToWelcome);
+
+$('#create-room').addEventListener('click', async () => {
+  homeError.textContent = '';
+  const result = await request('room:create');
+  if (result.error) { homeError.textContent = result.error; return; }
+  $('#room-code-display').textContent = result.code;
+  showGame('host');
+});
+
+$('#room-code').addEventListener('input', (event) => { event.target.value = event.target.value.toUpperCase(); });
+$('#join-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  homeError.textContent = '';
+  const result = await request('room:join', { code: $('#room-code').value, name: $('#player-name').value });
+  if (result.error) { homeError.textContent = result.error; return; }
+  $('#room-code-display').textContent = result.code;
+  showGame('player');
+});
+
+socket.on('room:state', (nextState) => {
+  state = nextState;
+  $('#room-code-display').textContent = state.code;
+  if (state.isHost) mode = 'host';
+  if (mode === 'host') renderHost();
+  if (mode === 'player') renderPlayer();
+});
+
+function sortedPlayers() {
+  return [...(state?.players || [])].sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name, 'ru'));
+}
+
+function renderScoreboard() {
+  const players = sortedPlayers();
+  $('#player-count').textContent = players.length;
+  const highest = players.length ? Math.max(...players.map((player) => player.tokens)) : -1;
+  $('#score-list').innerHTML = players.length ? players.map((player, index) => {
+    const canDeclare = state.phase === 'scoreboard' && player.tokens === highest;
+    return `<li class="score-row"><span class="score-rank">${index + 1}.</span><span class="score-name-wrap"><span class="score-name">${escapeHtml(player.name)}</span>${canDeclare ? `<button class="declare-winner" type="button" data-player-id="${escapeHtml(player.id)}">Объявить победителем</button>` : ''}</span><span class="score-value"><i class="token">●</i>${player.tokens}</span></li>`;
+  }).join('') : '<li class="empty-state">Пока никто не подключился</li>';
+  const scoreList = $('#score-list');
+  scoreList.querySelectorAll('.score-name-wrap').forEach((wrap) => {
+    const name = wrap.querySelector('.score-name');
+    name.addEventListener('mouseenter', () => wrap.classList.add('show-declare'));
+    wrap.addEventListener('mouseleave', () => wrap.classList.remove('show-declare'));
+    name.addEventListener('focus', () => wrap.classList.add('show-declare'));
+    name.addEventListener('blur', () => wrap.classList.remove('show-declare'));
+  });
+  scoreList.querySelectorAll('[data-player-id]').forEach((button) => button.addEventListener('click', async () => {
+    const result = await request('game:declare-winner', { playerId: button.dataset.playerId });
+    if (result.error) flash(result.error);
+  }));
+}
+
+function cardMarkup(entry, showVotes = false) {
+  return `<article class="answer-card${entry.isWinner ? ' winner-answer' : ''}">${entry.isWinner ? '<span class="winner-badge">ПОБЕДИТЕЛЬ</span>' : ''}<span class="answer-number">${entry.number}</span><button class="zoom-target answer-image" type="button" data-image="${escapeHtml(entry.image)}" data-label="${escapeHtml(entry.label)}" aria-label="Увеличить изображение: ${escapeHtml(entry.label)}"><img src="${escapeHtml(entry.image)}" alt=""><span class="zoom-indicator" aria-hidden="true">⤢</span></button><div class="answer-caption">Ответ №${entry.number}</div><div class="answer-label">${escapeHtml(entry.label)}</div>${entry.authorName ? `<div class="answer-author">Автор: ${escapeHtml(entry.authorName)}</div>` : ''}${showVotes ? `<div class="answer-count">${entry.votes || 0} голосов</div>` : ''}</article>`;
+}
+
+let timerInterval = null;
+function updateHostTimer() {
+  if (timerInterval) clearInterval(timerInterval);
+  const revealTimer = $('#timer-label');
+  const scoreTimer = $('#score-timer');
+  const timedPhase = state.phase === 'results' || state.phase === 'scoreboard';
+  const paint = () => {
+    const remaining = state.phaseDeadline ? Math.max(0, Math.ceil((state.phaseDeadline - Date.now()) / 1000)) : 0;
+    const label = timedPhase && state.phaseDeadline ? `${remaining} сек.` : '';
+    revealTimer.textContent = label;
+    scoreTimer.textContent = label;
+    revealTimer.classList.toggle('hidden', state.phase !== 'results' || !label);
+    scoreTimer.classList.toggle('hidden', state.phase !== 'scoreboard' || !label);
+  };
+  paint();
+  if (state.phaseDeadline) timerInterval = setInterval(paint, 250);
+}
+
+function renderHost() {
+  renderScoreboard();
+  updateHostTimer();
+  const active = state.phase !== 'lobby';
+  document.body.classList.toggle('host-lobby', state.phase === 'lobby');
+  document.body.classList.toggle('host-active', active);
+  $('#topbar').classList.toggle('hidden', active);
+  $('#room-badge').classList.add('hidden');
+  $('#host-view').classList.toggle('score-only', state.phase === 'scoreboard');
+  $('#round-label').textContent = state.round ? `РАУНД ${state.round}` : '';
+  const content = $('#host-content');
+  if (state.phase === 'lobby') {
+    const url = `${location.protocol}//${location.host}`;
+    content.innerHTML = `<h1 class="stage-title">Подключайтесь к игре</h1><p class="stage-copy">Откройте на телефоне <b>${escapeHtml(url)}</b> и введите код комнаты.</p><div class="room-code-large">${escapeHtml(state.code)}</div><p class="eyebrow">ИГРОКИ В КОМНАТЕ</p><div class="player-chips">${state.players.map((p) => `<span class="player-chip">${escapeHtml(p.name)}</span>`).join('') || '<span class="muted">Ждём участников…</span>'}</div><p class="stage-copy">Нужно минимум 3 игрока. Ведущий управляет общим экраном и в голосовании не участвует.</p><div class="button-row"><button id="start-game" class="button primary">Начать игру</button></div>`;
+    $('#phase-label').textContent = 'ЛОББИ';
+    $('#start-game')?.addEventListener('click', async () => { const result = await request('game:start'); if (result.error) flash(result.error); });
+    return;
+  }
+  $('#phase-label').textContent = ({ submitting: 'ВЫБОР КАРТ', voting: 'ГОЛОСОВАНИЕ', tiebreak: 'ПАРИТЕТ', results: 'ПОБЕДИТЕЛЬ РАУНДА', scoreboard: 'РЕЙТИНГ', finished: 'ФИНАЛ' })[state.phase] || 'ИГРА';
+  const prompt = state.situation ? `<p class="eyebrow">СИТУАЦИЯ</p><h1 class="stage-title">${escapeHtml(state.situation.text)}</h1>` : '';
+  if (state.phase === 'submitting') {
+    content.innerHTML = `${prompt}<p class="stage-copy">Игроки выбирают по одной карте на своих телефонах. Ответы появятся здесь, когда все отправят выбор.</p><div class="empty-state">Получено ответов: <b>${state.submittedCount} / ${state.players.length}</b></div>`;
+  } else if (state.phase === 'voting') {
+    content.innerHTML = `${prompt}<p class="stage-copy">Выберите самый смешной ответ на телефоне. Номер под картой совпадает с кнопкой на устройстве игрока.</p><div class="answer-grid voting-grid">${state.submissions.map((entry) => cardMarkup(entry)).join('')}</div><div class="empty-state">Голосов: <b>${state.voteCount} / ${state.voterCount}</b></div>`;
+  } else if (state.phase === 'tiebreak') {
+    const decider = state.players.find((player) => player.id === state.tieBreakerId)?.name || 'случайный игрок';
+    content.innerHTML = `${prompt}<p class="stage-copy">Паритет! <b>${escapeHtml(decider)}</b> выбран случайно и решит, какой из ответов в паритете победит.</p><div class="answer-grid voting-grid">${state.submissions.filter((entry) => state.tiedNumbers.includes(entry.number)).map((entry) => cardMarkup(entry, true)).join('')}</div><div class="empty-state">Голоса: <b>${state.voteCount} / ${state.voterCount}</b></div>`;
+  } else if (state.phase === 'results') {
+    const winner = state.submissions.find((entry) => entry.isWinner);
+    const losers = state.submissions.filter((entry) => !entry.isWinner).sort((a, b) => a.number - b.number);
+    content.innerHTML = `${prompt}<h2 class="stage-title">${escapeHtml(state.message)}</h2>${winner ? `<div class="winner-featured">${cardMarkup(winner, true)}</div>` : ''}<div class="losing-grid">${losers.map((entry) => cardMarkup(entry, true)).join('')}</div><div class="button-row"><button id="show-scoreboard" class="button primary">Показать рейтинг</button></div>`;
+    $('#show-scoreboard')?.addEventListener('click', async () => { const result = await request('game:scoreboard'); if (result.error) flash(result.error); });
+  } else if (state.phase === 'scoreboard') {
+    $('#score-eyebrow').textContent = state.gameOver ? 'ИГРА ЗАВЕРШЕНА' : '';
+    $('#score-title').textContent = state.gameOver ? 'Победитель' : 'Рейтинг игроков';
+    $('#score-message').textContent = state.gameOver ? state.message : '';
+    $('#score-footer').innerHTML = `<button id="next-round" class="button primary">${state.gameOver ? 'Объявить чемпиона' : 'Следующий раунд'}</button>`;
+    $('#next-round')?.addEventListener('click', async () => {
+      const event = state.gameOver ? 'room:finish' : 'game:next';
+      const result = await request(event);
+      if (result.error) flash(result.error);
+    });
+  } else if (state.phase === 'finished') {
+    const champion = state.championName || state.winnerName || sortedPlayers()[0]?.name || 'Игра завершена';
+    content.innerHTML = `<p class="eyebrow">ИГРА ЗАВЕРШЕНА</p><h1 class="stage-title">${escapeHtml(champion)} — чемпион Meme Club!</h1><p class="stage-copy">${escapeHtml(state.message)}</p><div class="button-row"><button id="finish-game" class="button primary">Завершить</button></div>`;
+    $('#finish-game')?.addEventListener('click', async () => { const result = await request('room:finish'); if (result.error) flash(result.error); });
+  } else {
+    const champion = state.championName || state.winnerName || sortedPlayers()[0]?.name || 'Игра завершена';
+    content.innerHTML = `<p class="eyebrow">ПОБЕДА</p><h1 class="stage-title">${escapeHtml(champion)} — чемпион Meme Club!</h1><p class="stage-copy">${escapeHtml(state.message)}</p><div class="button-row"><button id="finish-game" class="button primary">Завершить</button></div>`;
+    $('#finish-game')?.addEventListener('click', async () => { const result = await request('room:finish'); if (result.error) flash(result.error); });
+  }
+}
+
+function playerHeader() {
+  return `<div class="player-top"><strong>Meme Club</strong></div>`;
+}
+
+function renderPlayerStandby() {
+  $('#player-content').innerHTML = '<div class="standby-screen"><span class="brand-mark">MC</span><h1>Meme Club</h1></div>';
+}
+
+function renderPlayer() {
+  $('#room-badge').classList.add('hidden');
+  const content = $('#player-content');
+  const player = state.players.find((p) => p.id === socket.id);
+  const situation = state.situation ? `<p class="eyebrow">СИТУАЦИЯ · РАУНД ${state.round}</p><h1 class="stage-title">${escapeHtml(state.situation.text)}</h1>` : '';
+  if (state.phase === 'lobby') {
+    content.innerHTML = `${playerHeader()}<p class="eyebrow">ТЫ В ИГРЕ</p><h1 class="stage-title">Ждём начала</h1><p class="stage-copy">Когда ведущий начнёт игру, здесь появятся твои карты.</p><div class="empty-state">Игроков в комнате: <b>${state.players.length}</b></div>`;
+  } else if (state.phase === 'submitting') {
+    const ownSubmitted = Boolean(state.ownSubmissionId);
+    content.innerHTML = `${playerHeader()}${situation}<p class="stage-copy">${ownSubmitted ? 'Ответ принят! Ждём остальных игроков.' : 'Посмотри карты своей колоды и выбери самую смешную под ситуацию на экране. Вы можете посмотреть картинку поближе.'}</p>${ownSubmitted ? '<div class="empty-state">Карта отправлена ✓</div>' : `<div class="hand-grid">${state.hand.map((card) => `<article class="hand-card"><button class="zoom-target hand-preview" type="button" data-image="${escapeHtml(card.image)}" data-label="${escapeHtml(card.label)}" aria-label="Посмотреть карту ${escapeHtml(card.label)}"><img src="${escapeHtml(card.image)}" alt=""><span>${escapeHtml(card.label)}</span><i class="zoom-indicator" aria-hidden="true">⤢</i></button><button class="play-card" type="button" data-card-id="${escapeHtml(card.id)}">Разыграть</button></article>`).join('')}</div>`}`;
+    content.querySelectorAll('[data-card-id]').forEach((button) => button.addEventListener('click', async () => { const result = await request('game:submit', { cardId: button.dataset.cardId }); if (result.error) flash(result.error); }));
+  } else if (state.phase === 'voting') {
+    const choices = state.submissions.filter((entry) => entry.number !== state.ownSubmissionNumber).map((entry) => `<button class="vote-button" data-number="${entry.number}" ${state.hasVoted ? 'disabled' : ''}>${entry.number}</button>`).join('');
+    content.innerHTML = `${playerHeader()}${situation}<p class="stage-copy">Выбери самый смешной ответ другого игрока.</p><div class="vote-grid">${choices}</div>${state.hasVoted ? '<p class="phone-note">Голос принят. Ждём остальных игроков.</p>' : ''}`;
+    content.querySelectorAll('[data-number]:not(:disabled)').forEach((button) => button.addEventListener('click', async () => { const result = await request('game:vote', { number: Number(button.dataset.number) }); if (result.error) flash(result.error); }));
+  } else if (state.phase === 'tiebreak') {
+    const choices = state.submissions.filter((entry) => state.tiedNumbers.includes(entry.number) && (!state.canBreakTie || entry.number !== state.ownSubmissionNumber));
+    content.innerHTML = `${playerHeader()}${situation}${state.canBreakTie ? `<p class="eyebrow">ТЕБЕ ВЫПАЛ ЖРЕБИЙ</p><h2 class="stage-title">Выбери победителя</h2><p class="stage-copy">Нажми номер одного из лидирующих ответов. Свой ответ выбрать нельзя.</p><div class="vote-grid">${choices.map((entry) => `<button class="vote-button" data-number="${entry.number}">Ответ ${entry.number}</button>`).join('')}</div>` : '<div class="empty-state">Голоса разделились поровну. Выбранный игрок сейчас решит, кто получит жетон.</div>'}`;
+    content.querySelectorAll('[data-number]').forEach((button) => button.addEventListener('click', async () => { const result = await request('game:tiebreak', { number: Number(button.dataset.number) }); if (result.error) flash(result.error); }));
+  } else if (state.phase === 'results') {
+    renderPlayerStandby();
+  } else if (state.phase === 'scoreboard') {
+    renderPlayerStandby();
+  } else {
+    renderPlayerStandby();
+  }
+}
+
+const imageModal = $('#image-modal');
+function closeImageModal() {
+  imageModal.classList.add('hidden');
+  $('#image-modal-img').removeAttribute('src');
+}
+document.addEventListener('click', (event) => {
+  const preview = event.target.closest('.zoom-target');
+  if (preview) {
+    event.preventDefault();
+    event.stopPropagation();
+    $('#image-modal-img').src = preview.dataset.image;
+    $('#image-modal-img').alt = preview.dataset.label || 'Изображение карты';
+    $('#image-modal-caption').textContent = preview.dataset.label || '';
+    imageModal.classList.remove('hidden');
+  } else if (event.target === imageModal) {
+    closeImageModal();
+  }
+});
+$('#image-modal-close').addEventListener('click', closeImageModal);
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !imageModal.classList.contains('hidden')) closeImageModal(); });

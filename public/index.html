@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101013">
+  <title>Meme Club</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main id="app" class="app-shell">
+    <section id="welcome" class="welcome panel">
+      <div class="brand-mark">MC</div>
+      <p class="eyebrow">ИГРА ДЛЯ КОМПАНИИ</p>
+      <h1>Meme Club</h1>
+      <p class="muted intro">Подключайся с телефона, разыгрывай карты и собирай жетоны.</p>
+      <div class="home-actions">
+        <button id="create-room" class="button primary">Создать общий экран</button>
+        <div class="divider"><span>или</span></div>
+        <form id="join-form" class="join-form">
+          <label>Код комнаты<input id="room-code" autocomplete="off" maxlength="4" placeholder="ABCD" required></label>
+          <label>Твоё имя<input id="player-name" autocomplete="nickname" maxlength="20" placeholder="Например, Лена" required></label>
+          <button class="button secondary" type="submit">Войти в игру</button>
+        </form>
+      </div>
+      <p id="home-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="game" class="game hidden">
+      <header id="topbar" class="topbar">
+        <div class="brand"><span class="brand-mark small">MC</span><strong>Meme Club</strong></div>
+        <div id="room-badge" class="room-badge hidden">КОМНАТА <b id="room-code-display"></b></div>
+      </header>
+      <div id="host-view" class="host-layout hidden">
+        <section class="main-panel panel">
+          <div class="stage-meta"><span id="phase-label" class="eyebrow">КОМНАТА</span><div class="stage-meta-right"><span id="round-label" class="round-label"></span><span id="timer-label" class="phase-timer hidden"></span></div></div>
+          <div id="host-content"></div>
+        </section>
+        <aside class="score-panel panel">
+          <div class="section-heading"><div><p id="score-eyebrow" class="eyebrow">РЕЙТИНГ</p><h2 id="score-title">Жетоны игроков</h2></div><div class="section-heading-meta"><span id="score-timer" class="phase-timer hidden"></span><span id="player-count" class="count-pill">0</span></div></div>
+          <ol id="score-list" class="score-list"></ol>
+          <p id="score-message" class="score-message"></p>
+          <div id="score-footer" class="button-row"></div>
+        </aside>
+      </div>
+      <div id="player-view" class="player-layout hidden">
+        <section class="player-panel panel"><div id="player-content"></div></section>
+      </div>
+    </section>
+    <div id="toast" class="toast" role="status"></div>
+    <div id="image-modal" class="image-modal hidden" role="dialog" aria-modal="true" aria-label="Просмотр карты">
+      <button id="image-modal-close" class="image-modal-close" type="button" aria-label="Закрыть просмотр">×</button>
+      <figure class="image-modal-figure"><img id="image-modal-img" alt=""><figcaption id="image-modal-caption"></figcaption></figure>
+    </div>
+  </main>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
