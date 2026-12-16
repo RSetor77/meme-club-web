@@ -3,4 +3,5 @@ node_modules/
 
 public/avatars/manifest.json
 public/avatars/*.png
+public/avatars/*.webp
 !public/avatars/manifest.example.json
