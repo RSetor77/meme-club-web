@@ -67,8 +67,18 @@ function normalizeNickname(name) {
 app.get('/avatars/manifest.json', (_req, res) => {
   res.set('Cache-Control', 'no-store').json(avatarManifest);
 });
+
+const imageExtensions = new Set(['.avif', '.bmp', '.gif', '.ico', '.jpeg', '.jpg', '.png', '.svg', '.webp']);
+function setImageCacheHeaders(res, filePath) {
+  if (imageExtensions.has(path.extname(filePath).toLowerCase())) {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+  }
+}
+
+// Serve media before the general public directory so its image cache policy applies.
+app.use('/cards', express.static(path.join(__dirname, 'public/cards'), { setHeaders: setImageCacheHeaders }));
+app.use('/avatars', express.static(path.join(__dirname, 'public/avatars'), { setHeaders: setImageCacheHeaders }));
 app.use(express.static(path.join(__dirname, 'public')));
-app.use('/cards', express.static(path.join(__dirname, 'public/cards')));
 
 function shuffled(items) {
   const result = [...items];
